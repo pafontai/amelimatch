@@ -18,6 +18,13 @@ def test_selectors_define_auth_markers():
     assert "captcha" in AMELI_SEL
 
 
+def test_ameli_selectors_match_confirmed_portal():
+    assert 'title="Voir mes paiements"' in AMELI_SEL["payments_menu"]
+    assert "#paiements_1dateDebut_calendrier" in AMELI_SEL["date_from"]
+    assert "a.r_btsubmit" in AMELI_SEL["apply"]
+    assert AMELI_SEL["download_links"] == "a[id^='liendowndecompte']"
+
+
 def test_session_path_per_source(tmp_path):
     s = Settings(data_dir=tmp_path)
     ameli = AmeliConnector(s)

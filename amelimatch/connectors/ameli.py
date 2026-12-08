@@ -24,9 +24,13 @@ SELECTORS = {
     "submit": "button[type='submit'], #submit_bouton, button.connexion",
     "captcha": "iframe[src*='captcha'], div.captcha, #captcha",
     "logged_in": "a:has-text('Déconnexion'), a:has-text('Se déconnecter'), #deconnexion",
-    "payments_menu": "a:has-text('Mes paiements'), a:has-text('paiements et remboursements')",
-    "month_select": "select.month-selector, #selectedMonth",
-    "download_pdf": "a:has-text('PDF'), a:has-text('Télécharger'), button:has-text('PDF')",
+    # "Vos derniers paiements" sur la page d'accueil du compte
+    "payments_menu": 'a.text[title="Voir mes paiements"], a:has-text("Mes paiements"), a:has-text("paiements et remboursements")',
+    # champ "Du" de la recherche de paiements + bouton de validation
+    "date_from": "#paiements_1dateDebut_calendrier, input[name='dateDebut']",
+    "apply": "a.r_btsubmit, button[type='submit']",
+    # liens de telechargement des decomptes, numerotes (00, 50, ...)
+    "download_links": "a[id^='liendowndecompte']",
 }
 
 
@@ -61,7 +65,12 @@ class AmeliConnector(PortalConnector):
         self.save_session()
 
     def export_month(self, period: str) -> PortalSession:
-        """Exporte le decompte PDF du mois (format YYYY-MM)."""
+        """Exporte tous les decomptes PDF du mois (format YYYY-MM).
+
+        Le portail expose des liens numerotes #liendowndecompteXX (00 : PDFServletDetailPaiementRS,
+        remboursement de soins ; 50 : ...PT, paiement a un tiers). Tous les liens
+        presents sont actives ; un lien absent ou inactif est ignore sans erreur.
+        """
         session = PortalSession(source=self.source, period=period)
         if self.page is None:
             raise RuntimeError("Appeler open() ou utiliser with AmeliConnector(...)")
@@ -72,35 +81,45 @@ class AmeliConnector(PortalConnector):
             self.page.click(SELECTORS["payments_menu"], timeout=15000)
         except Exception:
             self.goto("https://assure.ameli.fr/portail/inscriptions/paiements")
-            self.wait_for_relay("Ouvrez la rubrique 'Mes paiements et remboursements'")
+            self.wait_for_relay("Ouvrez la rubrique 'Vos derniers paiements'")
 
         self._select_month(period)
 
-        try:
-            with self.page.expect_download(timeout=60000) as download_info:
-                self.page.click(SELECTORS["download_pdf"], timeout=15000)
-            download = download_info.value
-        except Exception as exc:
-            session.error = f"Telechargement PDF impossible: {exc}"
+        links = self.page.query_selector_all(SELECTORS["download_links"])
+        if not links:
+            session.error = "Aucun lien de decompte PDF (#liendowndecompteXX) trouve pour ce mois"
             return session
 
-        target = self._target_path(period)
-        download.save_as(str(target))
-        session.pdf_files = [target]
+        for link in links:
+            href = link.get_attribute("href") or ""
+            suffix = "pt" if "PT" in href.upper() else "rs"
+            try:
+                with self.page.expect_download(timeout=60000) as download_info:
+                    link.click()
+            except Exception:
+                continue  # lien absent ou inactif : passer au suivant
+            target = self._target_path(period, suffix)
+            download_info.value.save_as(str(target))
+            session.pdf_files.append(target)
+
+        if not session.pdf_files:
+            session.error = "Aucun PDF telecharge (liens #liendowndecompteXX introuvables ou inactifs)"
+            return session
         self.save_session()
         return session
 
     def _select_month(self, period: str) -> None:
+        """Remplit le champ 'Du' avec le premier jour du mois et valide."""
         page = self.page
+        date_from = f"{period[-2:]}/{period[:4]}"  # MM/YYYY
         try:
-            page.select_option(SELECTORS["month_select"], label=period, timeout=8000)
+            page.fill(SELECTORS["date_from"], f"01/{date_from}", timeout=8000)
+            page.click(SELECTORS["apply"], timeout=8000)
+            page.wait_for_load_state("networkidle")
         except Exception:
-            try:
-                page.click(f"button:has-text('{period[:4]}')", timeout=5000)
-            except Exception:
-                self.wait_for_relay(f"Selectionnez le decompte du mois {period}")
+            self.wait_for_relay(f"Affichez les paiements depuis le 01/{date_from} puis validez")
 
-    def _target_path(self, period: str) -> Path:
+    def _target_path(self, period: str, suffix: str) -> Path:
         out_dir = self.settings.download_dir / self.source
         out_dir.mkdir(parents=True, exist_ok=True)
-        return out_dir / f"decompte_ameli_{period}.pdf"
+        return out_dir / f"decompte_ameli_{period}_{suffix}.pdf"
