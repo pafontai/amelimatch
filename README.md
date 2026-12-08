@@ -30,7 +30,7 @@ Variables d'environnement (voir `.env.example`) :
 | `VIVINTER_LOGIN_URL` | URL de connexion Vivinter si différente du défaut |
 | `SECRET_KEY` | clé de chiffrement des identifiants (`python -m amelimatch.crypto generate-key`) |
 | `RUN_DAY` | jour du mois où l'export est déclenché |
-| `HEADED` | `true` pour permettre le relais manuel (recommandé) |
+| `HEADED` | `true` pour permettre le relais manuel (recommandé hors Docker) |
 | `RELAY_TIMEOUT` | délai laissé à l'utilisateur pour une étape CAPTCHA/2FA |
 
 ## Utilisation
@@ -45,6 +45,30 @@ amelimatch serve
 # Exécution mensuelle autonome (le RUN_DAY de chaque mois à 06:00)
 amelimatch schedule
 ```
+
+## Déploiement Docker (sans installation locale)
+
+L'image intègre Chromium/Playwright : rien à installer sur le poste.
+
+```bash
+cp .env.example .env   # renseignez vos identifiants
+docker compose up -d --build
+```
+
+- **Dashboard** : http://127.0.0.1:8000 (service `web`, redémarrage automatique)
+- **Planificateur mensuel** : service `scheduler` (export autonome le `RUN_DAY` à 06:00)
+- **Historique persistant** : volumes Docker `amelimatch-data` (base SQLite) et `amelimatch-downloads` (PDF)
+
+Export/rapprochement ponctuel dans le même conteneur de données :
+
+```bash
+docker compose run --rm scheduler python -m amelimatch.cli run --period 2024-03
+```
+
+> Dans le conteneur le navigateur est headless (`HEADED=false`) : le relais manuel
+> CAPTCHA/2FA n'y est pas possible. Pour une première connexion soumise à CAPTCHA,
+> lancez l'export depuis le poste (mode headed) une fois, puis laissez Docker opérer ;
+> ou montez l'affichage du poste dans le conteneur (X11/Wayland).
 
 ## Avertissements
 

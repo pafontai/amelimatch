@@ -1,0 +1,33 @@
+services:
+  web:
+    build: .
+    container_name: amelimatch-web
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file: .env
+    environment:
+      HEADED: "false"
+      DATA_DIR: /data
+      DOWNLOAD_DIR: /downloads
+    volumes:
+      - amelimatch-data:/data
+      - amelimatch-downloads:/downloads
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    container_name: amelimatch-scheduler
+    command: ["python", "-m", "amelimatch.cli", "schedule"]
+    env_file: .env
+    environment:
+      HEADED: "false"
+      DATA_DIR: /data
+      DOWNLOAD_DIR: /downloads
+    volumes:
+      - amelimatch-data:/data
+      - amelimatch-downloads:/downloads
+    restart: unless-stopped
+
+volumes:
+  amelimatch-data:
+  amelimatch-downloads:
