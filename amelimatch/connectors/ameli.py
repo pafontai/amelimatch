@@ -1,13 +1,13 @@
 """Connecteur portail ameli.fr (https://assure.ameli.fr).
 
-Deroulement implemente :
-1. ouverture de la page de connexion et saisie automatique du NIR et du mot de passe ;
-2. en cas de CAPTCHA / validation d'appareil, relais manuel (navigateur headed) ;
-3. navigation vers "Mes paiements et remboursements" ;
-4. selection du mois demande et telechargement du decompte PDF.
+Deroulement :
+1. rechargement de la session persistante si elle existe (evite le 2FA) ;
+2. sinon saisie automatique NIR + mot de passe, puis relais manuel
+   headless=false pour la validation a double facteur (code SMS/email) ;
+3. sauvegarde de la session validee ;
+4. navigation vers "Mes paiements et remboursements" et export PDF du mois.
 
-Les selecteurs peuvent evoluer avec le site : ils sont centralises dans
-SELECTORS pour etre ajustes en un seul endroit.
+Les selecteurs sont centralises dans SELECTORS pour ajustement ponctuel.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ SELECTORS = {
     "password": "input[name='password'], input#user_password",
     "submit": "button[type='submit'], #submit_bouton, button.connexion",
     "captcha": "iframe[src*='captcha'], div.captcha, #captcha",
+    "logged_in": "a:has-text('Déconnexion'), a:has-text('Se déconnecter'), #deconnexion",
     "payments_menu": "a:has-text('Mes paiements'), a:has-text('paiements et remboursements')",
     "month_select": "select.month-selector, #selectedMonth",
     "download_pdf": "a:has-text('PDF'), a:has-text('Télécharger'), button:has-text('PDF')",
@@ -32,16 +33,41 @@ SELECTORS = {
 class AmeliConnector(PortalConnector):
     source = SOURCE_AMELI
 
+    def login(self) -> None:
+        """Connexion : session persistante si valide, sinon 2FA en relais manuel."""
+        if self.page is None:
+            raise RuntimeError("Appeler open() ou utiliser with AmeliConnector(...)")
+        self.goto(URL_LOGIN)
+
+        if self.page.query_selector(SELECTORS["logged_in"]):
+            self.save_session()
+            return
+
+        try:
+            self.page.wait_for_selector(SELECTORS["username"], timeout=8000)
+        except Exception:
+            # session partielle ou page differente : relais manuel global
+            self.wait_logged_in(SELECTORS["logged_in"])
+            self.save_session()
+            return
+
+        self.page.fill(SELECTORS["username"], self.settings.ameli_username)
+        self.page.fill(SELECTORS["password"], self.settings.ameli_password)
+        self.page.click(SELECTORS["submit"])
+        self.page.wait_for_load_state("networkidle")
+
+        # 2FA : code SMS/email a saisir par l'utilisateur dans la fenetre ouverte
+        self.wait_logged_in(SELECTORS["logged_in"])
+        self.save_session()
+
     def export_month(self, period: str) -> PortalSession:
         """Exporte le decompte PDF du mois (format YYYY-MM)."""
         session = PortalSession(source=self.source, period=period)
         if self.page is None:
             raise RuntimeError("Appeler open() ou utiliser with AmeliConnector(...)")
 
-        self.goto(URL_LOGIN)
-        self._login()
+        self.login()
 
-        # page de synthese des paiements
         try:
             self.page.click(SELECTORS["payments_menu"], timeout=15000)
         except Exception:
@@ -61,25 +87,13 @@ class AmeliConnector(PortalConnector):
         target = self._target_path(period)
         download.save_as(str(target))
         session.pdf_files = [target]
+        self.save_session()
         return session
-
-    def _login(self) -> None:
-        page = self.page
-        page.wait_for_selector(SELECTORS["username"], timeout=20000)
-        page.fill(SELECTORS["username"], self.settings.ameli_username)
-        page.fill(SELECTORS["password"], self.settings.ameli_password)
-        page.click(SELECTORS["submit"])
-        page.wait_for_load_state("networkidle")
-
-        if page.query_selector(SELECTORS["captcha"]) or "captcha" in (page.url or ""):
-            self.wait_for_relay("Completez le CAPTCHA ameli puis laissez la page se recharger")
-            page.wait_for_load_state("networkidle")
 
     def _select_month(self, period: str) -> None:
         page = self.page
-        label_month = period  # le portail affiche les mois libelles ; on ouvre le selecteur
         try:
-            page.select_option(SELECTORS["month_select"], label=label_month, timeout=8000)
+            page.select_option(SELECTORS["month_select"], label=period, timeout=8000)
         except Exception:
             try:
                 page.click(f"button:has-text('{period[:4]}')", timeout=5000)

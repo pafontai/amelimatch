@@ -33,6 +33,22 @@ Variables d'environnement (voir `.env.example`) :
 | `HEADED` | `true` pour permettre le relais manuel (recommandé hors Docker) |
 | `RELAY_TIMEOUT` | délai laissé à l'utilisateur pour une étape CAPTCHA/2FA |
 
+## Première connexion (CAPTCHA Vivinter / 2FA ameli)
+
+Les sessions sont persistées : le CAPTCHA et le 2FA ne sont nécessaires
+**qu'une seule fois** (et occasionnellement à leur expiration).
+
+```bash
+# navigateur visible : l'app saisit les identifiants, vous validez
+# le CAPTCHA Vivinter et le code 2FA ameli, puis la session est enregistrée
+amelimatch login
+```
+
+Les sessions sont stockées dans `data/sessions/`. Les exécutions suivantes
+(`amelimatch run`, `schedule`, Docker) rechargent la session et opèrent seules ;
+si une session expire, l'exécution échoue avec un message explicite demandant
+de relancer `amelimatch login`.
+
 ## Utilisation
 
 ```bash
@@ -52,12 +68,20 @@ L'image intègre Chromium/Playwright : rien à installer sur le poste.
 
 ```bash
 cp .env.example .env   # renseignez vos identifiants
+# première connexion : CAPTCHA Vivinter + 2FA ameli, avec affichage du poste
+xhost +local: 2>/dev/null || true
+docker compose run --rm \
+  -e HEADED=true -e RELAY_TIMEOUT=600 -e DISPLAY=$DISPLAY \
+  -v /tmp/.X11-unix:/tmp/.X11-unix \
+  web python -m amelimatch.cli login
+
 docker compose up -d --build
 ```
 
 - **Dashboard** : http://127.0.0.1:8000 (service `web`, redémarrage automatique)
 - **Planificateur mensuel** : service `scheduler` (export autonome le `RUN_DAY` à 06:00)
-- **Historique persistant** : volumes Docker `amelimatch-data` (base SQLite) et `amelimatch-downloads` (PDF)
+- **Historique persistant** : volumes Docker `amelimatch-data` (base SQLite **et sessions**) et `amelimatch-downloads` (PDF)
+- Les sessions validées par le `login` initial sont dans le volume `amelimatch-data` : les exécutions mensuelles autonomes n'ont plus besoin de CAPTCHA/2FA
 
 Export/rapprochement ponctuel dans le même conteneur de données :
 
@@ -65,10 +89,10 @@ Export/rapprochement ponctuel dans le même conteneur de données :
 docker compose run --rm scheduler python -m amelimatch.cli run --period 2024-03
 ```
 
-> Dans le conteneur le navigateur est headless (`HEADED=false`) : le relais manuel
-> CAPTCHA/2FA n'y est pas possible. Pour une première connexion soumise à CAPTCHA,
-> lancez l'export depuis le poste (mode headed) une fois, puis laissez Docker opérer ;
-> ou montez l'affichage du poste dans le conteneur (X11/Wayland).
+> Le `login` initial dans Docker suppose un serveur X local (Linux). Sous
+> Windows/macOS, faites ce premier `amelimatch login` sur le poste (pip) ou via
+> une machine Linux ; les sessions étant dans le volume, tout le reste tourne
+> ensuite dans Docker sans interface graphique.
 
 ## Avertissements
 
