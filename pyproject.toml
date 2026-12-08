@@ -1,0 +1,32 @@
+[project]
+name = "amelimatch"
+version = "0.1.0"
+description = "Rapprochement des decomptes ameli.fr et Vivinter pour identifier les frais non rembourses par la complementaire"
+requires-python = ">=3.10"
+dependencies = [
+    "playwright>=1.44",
+    "fastapi>=0.111",
+    "uvicorn>=0.30",
+    "jinja2>=3.1",
+    "pdfplumber>=0.11",
+    "cryptography>=42.0",
+    "python-dotenv>=1.0",
+    "typer>=0.12",
+    "APScheduler>=3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "httpx>=0.27"]
+
+[project.scripts]
+amelimatch = "amelimatch.cli:app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["amelimatch*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

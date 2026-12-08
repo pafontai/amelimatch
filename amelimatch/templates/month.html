@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AmeliMatch — {{ period }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a2e; }
+  h1 { color: #0f6cbd; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; }
+  th, td { border: 1px solid #d0d4de; padding: .4rem .7rem; font-size: .9rem; text-align: left; }
+  th { background: #eef2f8; }
+  .ameli td:first-child { border-left: 4px solid #0f6cbd; }
+  .vivinter td:first-child { border-left: 4px solid #2e8b57; }
+  .uncovered td { background: #fdecec; }
+  .matched td { background: #f2fbf2; }
+  .muted { color: #667; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>Détail du mois {{ period }}</h1>
+
+<h2>Décomptes téléchargés</h2>
+<table>
+  <tr><th>Source</th><th>Mois</th><th>Téléchargé le</th><th>Fichier</th></tr>
+  {% for f in files %}
+  <tr><td>{{ f.source }}</td><td>{{ f.period }}</td><td>{{ f.downloaded_at }}</td><td>{{ f.file_path }}</td></tr>
+  {% else %}
+  <tr><td colspan="4">Aucun décompte enregistré pour ce mois.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Lignes de remboursement</h2>
+<table>
+  <tr><th>Source</th><th>Date soins</th><th>Bénéficiaire</th><th>Acte</th><th>Payé</th><th>Base</th><th>Sécu</th><th>Compl.</th><th>Statut</th></tr>
+  {% for l in lines %}
+  <tr class="{{ l.source }} {{ l.match_status }}">
+    <td>{{ l.source }}</td><td>{{ l.care_date }}</td><td>{{ l.beneficiary }}</td><td>{{ l.label }}</td>
+    <td>{{ '%.2f'|format(l.amount_paid) }} €</td>
+    <td>{{ '%.2f'|format(l.base_amount) }} €</td>
+    <td>{{ '%.2f'|format(l.secu_paid) }} €</td>
+    <td>{{ '%.2f'|format(l.compen_paid) }} €</td>
+    <td>{{ l.match_status }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9">Aucune ligne pour ce mois.</td></tr>
+  {% endfor %}
+</table>
+
+<p><a href="/">&larr; Retour au tableau de bord</a></p>
+</body>
+</html>
