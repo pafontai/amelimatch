@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AmeliMatch — tableau de bord</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a2e; }
+  h1 { color: #0f6cbd; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; }
+  th, td { border: 1px solid #d0d4de; padding: .5rem .75rem; text-align: left; font-size: .95rem; }
+  th { background: #eef2f8; }
+  tr.uncovered td { background: #fdecec; }
+  .badge { padding: .15rem .5rem; border-radius: 999px; font-size: .8rem; }
+  .ok { background: #e3f5e3; color: #14691f; }
+  .ko { background: #fdecec; color: #a11; }
+  .warn { background: #fff4d6; color: #7a5b00; }
+  form.run { display: flex; gap: .5rem; margin-bottom: 1.5rem; }
+  button { background: #0f6cbd; color: white; border: 0; border-radius: 6px; padding: .45rem 1rem; cursor: pointer; }
+  input[type=text] { padding: .4rem; border: 1px solid #b6bfd0; border-radius: 6px; }
+  .muted { color: #667; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>AmeliMatch — rapprochement ameli / Vivinter</h1>
+
+<form class="run" method="post" action="/run">
+  <input type="text" name="period" value="{{ current }}" placeholder="YYYY-MM" required>
+  <button type="submit">Exporter &amp; rapprocher ce mois</button>
+  <span class="muted">Connexion aux deux portails puis export PDF (navigateur local, relais manuel si CAPTCHA).</span>
+</form>
+
+<h2>Frais non remboursés par la complémentaire</h2>
+<table>
+  <tr><th>Mois</th><th>Date de soins</th><th>Bénéficiaire</th><th>Acte</th><th>Payé</th><th>Base</th><th>Sécu</th><th>Reste à charge</th></tr>
+  {% for l in uncovered %}
+  <tr class="uncovered">
+    <td>{{ l.period }}</td><td>{{ l.care_date }}</td><td>{{ l.beneficiary }}</td><td>{{ l.label }}</td>
+    <td>{{ '%.2f'|format(l.amount_paid) }} €</td>
+    <td>{{ '%.2f'|format(l.base_amount) }} €</td>
+    <td>{{ '%.2f'|format(l.secu_paid) }} €</td>
+    <td>{{ '%.2f'|format(l.amount_paid - l.secu_paid - l.compen_paid) }} €</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8">Aucun frais non remboursé identifié.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Historique mensuel</h2>
+<table>
+  <tr><th>Mois</th><th>Lignes ameli</th><th>Lignes Vivinter</th><th>Rapprochées</th><th>Non remboursées</th><th>Orphelines</th><th></th></tr>
+  {% for m in months %}
+  <tr>
+    <td>{{ m.period }}</td><td>{{ m.ameli_lines }}</td><td>{{ m.vivinter_lines }}</td>
+    <td>{{ m.matched }}</td>
+    <td>{{ m.uncovered }}</td><td>{{ m.orphan }}</td>
+    <td><a href="/mois/{{ m.period }}">Détail</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7">Aucun mois traité pour l'instant. Lancez un premier export ci-dessus.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Dernières exécutions</h2>
+<table>
+  <tr><th>Mois</th><th>Début</th><th>Statut</th><th>Décomptes ameli</th><th>Décomptes Vivinter</th><th>Non remboursés</th><th>Message</th></tr>
+  {% for r in runs %}
+  <tr>
+    <td>{{ r.period }}</td><td>{{ r.started_at }}</td>
+    <td><span class="badge {{ 'ok' if r.status == 'ok' else 'ko' }}">{{ r.status }}</span></td>
+    <td>{{ r.ameli_statements }}</td><td>{{ r.vivinter_statements }}</td>
+    <td>{{ r.uncovered_count }}</td><td class="muted">{{ r.message }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</body>
+</html>
